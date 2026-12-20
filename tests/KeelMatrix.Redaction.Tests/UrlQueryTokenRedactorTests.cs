@@ -30,5 +30,16 @@ namespace KeelMatrix.Redaction.Tests {
             _ = red.Should().NotContain("AAA").And.NotContain("BBB");
             _ = red.Should().Contain("&state=123");
         }
+
+        [Theory]
+        [InlineData("?TOKEN=&auth= &code=#id_token=secret", "?TOKEN=&auth= &code=#id_token=***")]
+        [InlineData("token=bare ?my_token=keep&ToKEn=abc&code=%20", "token=bare ?my_token=keep&ToKEn=***&code=***")]
+        [InlineData("?token=first?auth=second\u00A0#AUTH=third", "?token=***\u00A0#AUTH=***")]
+        [InlineData("?token=?code=nested&code=another&id_token=last", "?token=***&code=***&id_token=***")]
+        [InlineData("??code=value &&&auth=other", "??code=*** &&&auth=***")]
+        public void Preserves_Parameter_Boundaries_And_Name_Spelling(string input, string expected) {
+            UrlQueryTokenRedactor r = new();
+            _ = r.Redact(input).Should().Be(expected);
+        }
     }
 }

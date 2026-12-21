@@ -98,6 +98,7 @@ jobs:
     if: |
       always() &&
       !cancelled() &&
+      (needs.validate.result == 'success' || needs.validate-dependabot.result == 'success') &&
       (needs.validate.result == 'success' || needs.validate.result == 'skipped') &&
       (needs.validate-dependabot.result == 'success' || needs.validate-dependabot.result == 'skipped')
 
@@ -119,38 +120,33 @@ jobs:
       - name: Check for vulnerable dependencies
         run: dotnet list KeelMatrix.Redaction.slnx package --vulnerable
 
-      - name: Resolve release version
-        id: release_version
-        shell: bash
-        run: |
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            if [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-              version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
-            else
-              echo "::error::Release tags must match vX.Y.Z with non-negative integer components."
-              exit 1
-            fi
-          else
-            version=""
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Test release contract
+        shell: pwsh
+        run: ./build/Test-ReleaseContract.ps1
 
       - name: Build library
         run: dotnet build src/KeelMatrix.Redaction/KeelMatrix.Redaction.csproj --configuration Release --no-restore
 
       - name: Pack
-        env:
-          RELEASE_VERSION: ${{ steps.release_version.outputs.version }}
-        run: |
-          pack_args=()
-          if [[ -n "$RELEASE_VERSION" ]]; then
-            pack_args+=("-p:Version=$RELEASE_VERSION")
-          fi
-          dotnet pack src/KeelMatrix.Redaction/KeelMatrix.Redaction.csproj --configuration Release --no-build --include-symbols --p:SymbolPackageFormat=snupkg --output ./artifacts/packages "${pack_args[@]}"
+        run: dotnet pack src/KeelMatrix.Redaction/KeelMatrix.Redaction.csproj --configuration Release --no-build --include-symbols --p:SymbolPackageFormat=snupkg --output ./artifacts/packages
 
       - name: Validate website package metadata
         shell: pwsh
         run: ./build/Validate-WebsiteMetadata.ps1 -PackagePath ./artifacts/packages
+
+      - name: Validate release contract
+        id: release_version
+        shell: pwsh
+        run: |
+          $parameters = @{ PackagePath = './artifacts/packages' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $parameters.Tag = $env:GITHUB_REF_NAME
+          }
+          $version = ./build/Validate-ReleaseContract.ps1 @parameters
+          Write-Host "Validated KeelMatrix.Redaction $version"
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            "version=$version" >> $env:GITHUB_OUTPUT
+          }
 
       - name: Upload packages
         uses: actions/upload-artifact@v7

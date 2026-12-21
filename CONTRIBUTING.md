@@ -18,6 +18,21 @@ Thanks for contributing to KeelMatrix.Redaction.
 6. If you change the public API of a packable project, update `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` in the affected project.
 7. Keep README and package metadata changes aligned with user-facing behavior.
 
+## Release checks
+
+Set `Version` in `Directory.Build.props` and add one dated section for that version
+in `CHANGELOG.md`, such as `## [0.1.1] - 2026-12-21`. Pack the Release build
+into an empty directory using the command above. Before tagging, run these
+checks with the intended tag.
+
+```powershell
+./build/Test-ReleaseContract.ps1
+./build/Validate-ReleaseContract.ps1 -PackagePath ./artifacts/packages -Tag v0.1.1
+```
+
+CI checks the source version, changelog, package and symbols before upload.
+On a tag push, the tag must match the source version exactly (`vX.Y.Z`).
+
 ## Pull Requests
 
 1. Open the pull request against `main`.
